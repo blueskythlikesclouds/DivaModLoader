@@ -1,0 +1,9 @@
+[submodule "Dependencies/volk"]
+	path = Dependencies/volk
+	url = https://github.com/zeux/volk
+[submodule "Dependencies/dxvk"]
+	path = Dependencies/dxvk
+	url = https://github.com/doitsujin/dxvk
+[submodule "Dependencies/Vulkan-Headers"]
+	path = Dependencies/Vulkan-Headers
+	url = https://github.com/KhronosGroup/Vulkan-Headers
