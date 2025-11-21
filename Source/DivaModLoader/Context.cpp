@@ -12,6 +12,7 @@
 #include "Utilities.h"
 #include "PvLoader.h"
 #include "ThumbnailLoader.h"
+#include "AetDb.h"
 
 HRESULT(*originalDirectInput8Create)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
 extern "C" __declspec(dllexport) HRESULT DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID* ppvOut, LPUNKNOWN punkOuter)
@@ -108,4 +109,5 @@ void Context::postInit()
     CodeLoader::postInit();
     PvLoader::init();
     ThumbnailLoader::init();
+    AetDB::init();
 }

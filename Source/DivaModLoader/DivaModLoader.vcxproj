@@ -100,6 +100,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="AetDb.h" />
     <ClInclude Include="Allocator.h" />
     <ClInclude Include="CodeLoader.h" />
     <ClInclude Include="Config.h" />
@@ -119,6 +120,7 @@
     <ClInclude Include="Utilities.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="AetDb.cpp" />
     <ClCompile Include="Allocator.cpp" />
     <ClCompile Include="CodeLoader.cpp" />
     <ClCompile Include="Config.cpp" />
@@ -139,6 +141,7 @@
     <ClCompile Include="ThumbnailLoader.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <MASM Include="AetDbImp.asm" />
     <MASM Include="SaveDataImp.asm" />
     <MASM Include="PvLoaderImp.asm" />
     <MASM Include="SpriteLoaderImp.asm" />
