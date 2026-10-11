@@ -1,5 +1,66 @@
 #include "PvLoader.h"
+#include "FileLoader.h""
 #include "SigScan.h"
+#include "Types.h"
+
+SIG_SCAN
+(
+    sigTaskPvDbLoop,
+    0x1404BB290,
+    "\x48\x89\x5C\x24\x10\x48\x89\x74\x24\x18\x48\x89\x7C\x24\x20\x55\x41\x54\x41\x55\x41\x56\x41\x57\x48\x8D\xAC\x24\x70\xFC",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+);
+
+std::list<void*> fileHandlers;
+
+// By default MM+ only reads one pv_db at a time and spends several frames doing nothing
+// This reads all of them at once and gets rid of the frames where its doing nothing
+HOOK(bool, __fastcall, TaskPvDbLoop, sigTaskPvDbLoop(), uint64_t task)
+{
+    auto state = (int*)(task + 0x68);
+    auto paths = (prj::list<prj::string>*)(task + 0x70);
+
+    if (*state == 0)
+    {
+        if (paths->size() > 0)
+        {
+            for (auto it = paths->begin(); it != paths->end(); it++)
+            {
+                void* handler = nullptr;
+                asyncFileLoad(&handler, it->c_str(), 0);
+                fileHandlers.push_back(handler);
+            }
+
+            *state = 1;
+        }
+        else
+        {
+            return originalTaskPvDbLoop(task);
+        }
+    }
+    else
+    {
+        while (fileHandlers.size() > 0)
+        {
+            auto handler = fileHandlers.front();
+            if (asyncFileLoading(&handler))
+                break;
+
+            *state = 3;
+            *(void**)(task + 0x80) = handler;
+            originalTaskPvDbLoop(task);
+
+            freeAsyncFileHandler(&handler);
+            fileHandlers.pop_front();
+            paths->pop_front();
+
+            if (fileHandlers.size() == 0)
+                *state = 0;
+        }
+    }
+
+    return false;
+}
 
 SIG_SCAN
 (
@@ -137,6 +198,8 @@ SIG_SCAN
 
 void PvLoader::init()
 {
+    INSTALL_HOOK(TaskPvDbLoop);
+
     // Skip if checks that always return true but would access out of bounds data due to large IDs regardless
     WRITE_NOP(sigPvLoaderIfCheck1(), 0xE);
     WRITE_MEMORY(sigPvLoaderIfCheck2(), uint8_t, 0x90, 0x90, 0x90, 0xEB);
