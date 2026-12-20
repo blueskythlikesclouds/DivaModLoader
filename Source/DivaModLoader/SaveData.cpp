@@ -1,5 +1,6 @@
 #include "SaveData.h"
 
+#include "BasePvIds.h"
 #include "Types.h"
 #include "SigScan.h"
 
@@ -116,6 +117,8 @@ SIG_SCAN
     "xxxxxxx"
 );
 
+extern uint8_t EMPTY_SCORE_DATA[];
+
 HOOK(void, __fastcall, LoadSaveData, sigLoadSaveData(), void* A1)
 {
     originalLoadSaveData(A1);
@@ -155,6 +158,52 @@ HOOK(void, __fastcall, LoadSaveData, sigLoadSaveData(), void* A1)
         {
             auto& cstmItem = saveData->getCstmItems()[i];
             cstmItemMap.insert(std::make_pair(cstmItem.cstmItemId, cstmItem.cstmItem));
+        }
+    }
+
+    // With the old DML behavior, a user might have installed mods before purchasing the DLC, causing existing base score slots to be filled with modded scores.
+    // After purchasing the DLC, their DLC scores might have ended up in the DML save because there were no empty slots available in the base save.
+    // As a result, uninstalling DML would cause crashes because the game could neither locate the existing DLC scores nor create new ones due to the lack of available space.
+    // We now fix this at load time by forcibly moving modded scores to the DML save and base scores to the base save.
+    Score* scores = (Score*)((uint8_t*)A1 + 12);
+
+    std::vector<uint32_t> emptyScoreSlots;
+    emptyScoreSlots.reserve(300);
+
+    for (uint32_t i = 0; i < 300; i++)
+    {
+        Score& score = scores[i];
+        if (score.pvId >= 0 && !isBasePvId(score.pvId))
+        {
+            auto result = scoreMap.insert(std::make_pair(score.pvId, score));
+            if (result.second)
+            {
+                // Empty the existing slot if it was successfully moved to DML save.
+                memcpy(&score, EMPTY_SCORE_DATA, sizeof(Score));
+            }
+        }
+
+        if (score.pvId == -1)
+            emptyScoreSlots.push_back(i);
+    }
+
+    for (auto it = scoreMap.begin(); it != scoreMap.end();)
+    {
+        if (isBasePvId(it->first))
+        {
+            // Early out if we somehow ran out of free slots. This should theoretically never happen.
+            if (emptyScoreSlots.empty())
+                break;
+
+            uint32_t emptyScoreSlot = emptyScoreSlots.back();
+            emptyScoreSlots.pop_back();
+
+            memcpy(&scores[emptyScoreSlot], &it->second, sizeof(Score));
+            it = scoreMap.erase(it);
+        }
+        else
+        {
+            ++it;
         }
     }
 }
@@ -283,8 +332,6 @@ HOOK(Module*, __fastcall, FindModule, sigFindModule(), void* A1, uint32_t module
 HOOK(CstmItem*, __fastcall, FindCstmItem, sigFindCstmItem(), void* A1, uint32_t cstmItemId);
 HOOK(CstmItem*, __fastcall, FindCstmItemGallery, sigFindCstmItemGallery(), void* A1, uint32_t cstmItemId);
 
-extern uint8_t EMPTY_SCORE_DATA[];
-
 Score* findOrCreateScoreImp(void* A1, int32_t pvId)
 {
     if (pvId >= 0)
@@ -292,12 +339,23 @@ Score* findOrCreateScoreImp(void* A1, int32_t pvId)
         const auto result = scoreMap.find(pvId);
         if (result != scoreMap.end())
             return &result->second;
+
+        // Prioritize creating modded scores from the DML save.
+        if (!isBasePvId(pvId))
+        {
+            Score *result = &scoreMap[pvId];
+            memcpy(result, EMPTY_SCORE_DATA, sizeof(Score));
+            result->pvId = pvId;
+
+            return result;
+        }
     }
 
     Score* result = originalFindOrCreateScore(A1, pvId);
 
     if (result == nullptr && pvId >= 0)
     {
+        // Base scores should theoretically never enter this code path.
         result = &scoreMap[pvId];
         memcpy(result, EMPTY_SCORE_DATA, sizeof(Score));
         result->pvId = pvId;
