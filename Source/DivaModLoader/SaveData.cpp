@@ -332,7 +332,7 @@ HOOK(Module*, __fastcall, FindModule, sigFindModule(), void* A1, uint32_t module
 HOOK(CstmItem*, __fastcall, FindCstmItem, sigFindCstmItem(), void* A1, uint32_t cstmItemId);
 HOOK(CstmItem*, __fastcall, FindCstmItemGallery, sigFindCstmItemGallery(), void* A1, uint32_t cstmItemId);
 
-Score* findOrCreateScoreImp(Score* A1, int32_t pvId)
+Score* findOrCreateScoreImp(void* A1, int32_t pvId)
 {
     if (pvId >= 0)
     {

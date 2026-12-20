@@ -2,7 +2,7 @@
 
 .code
 
-?findOrCreateScoreImp@@YAPEAUScore@@PEAU1@H@Z proto
+?findOrCreateScoreImp@@YAPEAUScore@@PEAXH@Z proto
 
 ?implOfFindOrCreateScore@@YAPEAUScore@@PEAXI@Z:
     push rbx
@@ -23,7 +23,7 @@
     sub rsp, 20h
     and rsp, 0FFFFFFFFFFFFFFF0h
 
-    call ?findOrCreateScoreImp@@YAPEAUScore@@PEAU1@H@Z
+    call ?findOrCreateScoreImp@@YAPEAUScore@@PEAXH@Z
     mov rsp, r15
 
     pop r15
