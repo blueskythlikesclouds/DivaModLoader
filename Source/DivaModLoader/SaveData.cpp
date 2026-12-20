@@ -1,5 +1,6 @@
 #include "SaveData.h"
 
+#include "BasePvIds.h"
 #include "Types.h"
 #include "SigScan.h"
 
@@ -116,6 +117,8 @@ SIG_SCAN
     "xxxxxxx"
 );
 
+extern uint8_t EMPTY_SCORE_DATA[];
+
 HOOK(void, __fastcall, LoadSaveData, sigLoadSaveData(), void* A1)
 {
     originalLoadSaveData(A1);
@@ -155,6 +158,52 @@ HOOK(void, __fastcall, LoadSaveData, sigLoadSaveData(), void* A1)
         {
             auto& cstmItem = saveData->getCstmItems()[i];
             cstmItemMap.insert(std::make_pair(cstmItem.cstmItemId, cstmItem.cstmItem));
+        }
+    }
+
+    // With the old DML behavior, a user might have installed mods before purchasing the DLC, causing existing base score slots to be filled with modded scores.
+    // After purchasing the DLC, their DLC scores might have ended up in the DML save because there were no empty slots available in the base save.
+    // As a result, uninstalling DML would cause crashes because the game could neither locate the existing DLC scores nor create new ones due to the lack of available space.
+    // We now fix this at load time by forcibly moving modded scores to the DML save and base scores to the base save.
+    Score* scores = (Score*)((uint8_t*)A1 + 12);
+
+    std::vector<uint32_t> emptyScoreSlots;
+    emptyScoreSlots.reserve(300);
+
+    for (uint32_t i = 0; i < 300; i++)
+    {
+        Score& score = scores[i];
+        if (score.pvId >= 0 && !isBasePvId(score.pvId))
+        {
+            auto result = scoreMap.insert(std::make_pair(score.pvId, score));
+            if (result.second)
+            {
+                // Empty the existing slot if it was successfully moved to DML save.
+                memcpy(&score, EMPTY_SCORE_DATA, sizeof(Score));
+            }
+        }
+
+        if (score.pvId == -1)
+            emptyScoreSlots.push_back(i);
+    }
+
+    for (auto it = scoreMap.begin(); it != scoreMap.end();)
+    {
+        if (isBasePvId(it->first))
+        {
+            // Early out if we somehow ran out of free slots. This should theoretically never happen.
+            if (emptyScoreSlots.empty())
+                break;
+
+            uint32_t emptyScoreSlot = emptyScoreSlots.back();
+            emptyScoreSlots.pop_back();
+
+            memcpy(&scores[emptyScoreSlot], &it->second, sizeof(Score));
+            it = scoreMap.erase(it);
+        }
+        else
+        {
+            ++it;
         }
     }
 }
@@ -283,55 +332,33 @@ HOOK(Module*, __fastcall, FindModule, sigFindModule(), void* A1, uint32_t module
 HOOK(CstmItem*, __fastcall, FindCstmItem, sigFindCstmItem(), void* A1, uint32_t cstmItemId);
 HOOK(CstmItem*, __fastcall, FindCstmItemGallery, sigFindCstmItemGallery(), void* A1, uint32_t cstmItemId);
 
-extern uint8_t EMPTY_SCORE_DATA[];
-
-std::set<uint32_t> BASE_SONGS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 79, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 101, 102, 103, 104, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 231, 232, 233, 234, 235, 236, 238, 239, 240, 241, 242, 243, 244, 246, 247, 248, 249, 250, 251, 253, 254, 255, 257, 259, 260, 261, 262, 263, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 401, 402, 403, 404, 405, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 600, 601, 602, 603, 604, 605, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 637, 638, 639, 640, 641, 642, 700, 701, 710, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 736, 737, 738, 739, 740, 832, 999};
-
 Score* findOrCreateScoreImp(Score* A1, int32_t pvId)
 {
-    if (pvId >= 0 && BASE_SONGS.find(pvId) == BASE_SONGS.end())
+    if (pvId >= 0)
     {
         const auto result = scoreMap.find(pvId);
         if (result != scoreMap.end())
             return &result->second;
+
+        // Prioritize creating modded scores from the DML save.
+        if (!isBasePvId(pvId))
+        {
+            Score *result = &scoreMap[pvId];
+            memcpy(result, EMPTY_SCORE_DATA, sizeof(Score));
+            result->pvId = pvId;
+
+            return result;
+        }
     }
 
     Score* result = originalFindOrCreateScore(A1, pvId);
 
     if (result == nullptr && pvId >= 0)
     {
-        // Don't put any base game songs into DML save
-        if (BASE_SONGS.find(pvId) != BASE_SONGS.end())
-        {
-            // Doesn't need special accounting for SLP/Eden, will always be able to find a non-base slot within 300
-            for (uint32_t i = 0; i < 300; i++)
-            {
-                if (BASE_SONGS.find(A1[i].pvId) == BASE_SONGS.end())
-                {
-                    result = &A1[i];
-                    memcpy(&scoreMap[result->pvId], result, sizeof(Score));
-
-                    const auto old = scoreMap.find(pvId);
-                    if (old != scoreMap.end())
-                    {
-                        memcpy(result, &old->second, sizeof(Score));
-                        scoreMap.erase(old);
-                    }
-                    else
-                    {
-                        memcpy(result, EMPTY_SCORE_DATA, sizeof(Score));
-                        result->pvId = pvId;
-                    }
-                    break;
-                }
-            }
-        }
-        else
-        {
-            result = &scoreMap[pvId];
-            memcpy(result, EMPTY_SCORE_DATA, sizeof(Score));
-            result->pvId = pvId;
-        }
+        // Base scores should theoretically never enter this code path.
+        result = &scoreMap[pvId];
+        memcpy(result, EMPTY_SCORE_DATA, sizeof(Score));
+        result->pvId = pvId;
     }
 
     return result;

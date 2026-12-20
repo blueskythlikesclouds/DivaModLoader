@@ -18,6 +18,7 @@
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="PvLoader.h" />
     <ClInclude Include="ThumbnailLoader.h" />
+    <ClInclude Include="BasePvIds.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Pch.cpp" />
@@ -35,6 +36,7 @@
     <ClCompile Include="Allocator.cpp" />
     <ClCompile Include="PvLoader.cpp" />
     <ClCompile Include="ThumbnailLoader.cpp" />
+    <ClCompile Include="BasePvIds.cpp" />
   </ItemGroup>
   <ItemGroup>
     <MASM Include="StrArrayImp.asm" />
